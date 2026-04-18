@@ -1,0 +1,6 @@
+Selección de Hash incorrecta: En el archivo RS.h.
+Política de reemplazo única: En el archivo ABB.
+h.printf incompleto: En el archivo main.c.
+Falla en acumulación de contadores: En el archivo main.c.
+Falta de inicialización de punteros: En el archivo ABB.h.
+Ausencia de guarda de seguridad: En el archivo ABB.h.

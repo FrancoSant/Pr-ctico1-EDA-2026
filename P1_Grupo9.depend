@@ -40,21 +40,20 @@
 
 1776432147 c:\users\santi\desktop\p1_grupo9\abb.h
 
-1776432568 source:c:\users\santi\desktop\eda\p1_grupo9\main.c
+1776524987 source:c:\users\santi\desktop\eda\p1_grupo9\main.c
 	"RS.h"
 	"Hash.h"
 	"ABB.h"
 
-1776464675 c:\users\santi\desktop\eda\p1_grupo9\rs.h
-	"HASH.h"
+1776524987 c:\users\santi\desktop\eda\p1_grupo9\rs.h
+	"Hash.h"
 	"ABB.h"
 
-1776295828 c:\users\santi\desktop\eda\p1_grupo9\hash.h
+1776524941 c:\users\santi\desktop\eda\p1_grupo9\hash.h
 	<stdio.h>
 	<stdlib.h>
 	<string.h>
-	<malloc.h>
-	<windows.h>
+	<ctype.h>
 
-1776432147 c:\users\santi\desktop\eda\p1_grupo9\abb.h
+1776524987 c:\users\santi\desktop\eda\p1_grupo9\abb.h
 

@@ -1,7 +1,18 @@
 //ABB.h
 #ifndef ABB_H
 #define ABB_H
-/* ----------------- ABB: Árbol Binario de Búsqueda ----------------- */
+
+/* ======================================================
+   ABB: Arbol Binario de Busqueda
+   - Alta:  costo = modificacion de punteros (0.5 por insercion)
+   - Baja:  costo = modificacion de punteros (0.5) + 1.0 si hay copia de datos
+   - Evocar: costo = celdas consultadas (1 por nodo visitado)
+
+   Politica de reemplazo en baja con dos hijos:
+     politica == 1  =>  menor de los mayores  (maximo subarbol izquierdo)
+     politica == 2  =>  mayor de los menores  (minimo subarbol derecho)
+   ====================================================== */
+
 typedef struct NodoABB {
     Prestador dato;
     struct NodoABB *izq;
@@ -12,8 +23,8 @@ typedef struct {
     NodoABB *raiz;
 } ABB;
 
-/* -----------------Crea Nodo----------------- */
-static NodoABB *crear_nodo(const Prestador *a){
+/* ----------- Crear nodo ----------- */
+static NodoABB *crear_nodo(const Prestador *a) {
     NodoABB *n = malloc(sizeof(NodoABB));
     if (!n) { perror("malloc"); exit(1); }
     n->dato = *a;
@@ -21,218 +32,213 @@ static NodoABB *crear_nodo(const Prestador *a){
     return n;
 }
 
+/* ----------- Inicializar ----------- */
 void ABB_init(ABB *t) {
     t->raiz = NULL;
 }
 
-// comparación insencible de códigos
-static int cmp_codigos(const char *c1, const char *c2) {
-    return strcasecmp(c1, c2);
-}
-
-//------------------------ABB_Localizar------------------------
+/* ----------- Localizar ----------- */
+/* Retorna 1 si encontro el DNI, 0 si no.
+   Deja en *padre el ultimo nodo visitado (padre del lugar donde iria)
+   y en *pos el nodo encontrado (o NULL si no esta).
+   costo: cuenta 1 por cada nodo visitado (celda consultada). */
 int ABB_Localizar(ABB *t, int codigo, NodoABB **padre, NodoABB **pos, int *costo) {
     NodoABB *p = t->raiz;
     *padre = NULL;
+    *pos   = NULL;
 
     while (p != NULL) {
-        (*costo) += 1;
+        (*costo)++;
 
         if (codigo == p->dato.DNI) {
             *pos = p;
-            return 1; // encontrado
-        } else {
-            *padre = p;
-            if (codigo < p->dato.DNI) {
-                p = p->izq;   // menor → izquierda
-            } else {
-                p = p->der;   // mayor → derecha
-            }
+            return 1;
         }
+        *padre = p;
+        p = (codigo < p->dato.DNI) ? p->izq : p->der;
     }
     return 0;
 }
 
-/* ----------- Alta (insertar) ----------- */
-static NodoABB* insertar_nodo(NodoABB *raiz, const Prestador *a, int *insertado, float *costo, NodoABB **padre){
+/* ----------- Alta ----------- */
+/* costo = 0.5 por la modificacion del puntero del padre (o 0.5 si es raiz) */
+float ABB_alta(ABB *t, const Prestador *a, int *exito) {
+    float costo = 0.0f;
+    int   costoLoc = 0;
+    NodoABB *padre = NULL;
+    NodoABB *pos   = NULL;
 
-    // Árbol vacío → crear raíz
-    if(!raiz){
-        *insertado = 1;
-        *costo += 0.5;
-        return crear_nodo(a);
+    /* Si ya existe, fracaso */
+    if (ABB_Localizar(t, a->DNI, &padre, &pos, &costoLoc)) {
+        *exito = 0;
+        return costo;
     }
 
-    // Insertar usando el padre encontrado
     NodoABB *nuevo = crear_nodo(a);
-    if (!nuevo) return raiz;
+    costo += 0.5f;   /* 1 puntero modificado */
 
-    *insertado = 1;
-
-    if (a->DNI < (*padre)->dato.DNI) {
-        (*padre)->izq = nuevo;   // menor → izquierda
+    if (padre == NULL) {
+        /* Arbol vacio: el nuevo nodo es la raiz */
+        t->raiz = nuevo;
+    } else if (a->DNI < padre->dato.DNI) {
+        padre->izq = nuevo;
     } else {
-        (*padre)->der = nuevo;   // mayor → derecha
+        padre->der = nuevo;
     }
 
-    *costo += 0.5;
-
-    return raiz;
-}
-
-float ABB_alta(ABB *t, const Prestador *a, int *exito){
-    float costo = 0;
-    int costoLocalizar=0;
-    int insertado = 0;
-    NodoABB *padre;
-    NodoABB *pos;
-    if(ABB_Localizar(t,a->DNI,&padre, &pos, &costoLocalizar)){ *exito=0; return costo;}//elemento ya insertado en la estructura
-    t->raiz = insertar_nodo(t->raiz, a, &insertado, &costo, &padre);
-    *exito=1;
+    *exito = 1;
     return costo;
 }
 
-/* ----------- Baja (eliminar) ----------- */
-static NodoABB *eliminar_nodo(NodoABB *raiz, const Prestador *a, int *eliminado, float *costo, NodoABB **padre, NodoABB **pos) {
-    (void)a; // no usamos 'a' porque ya tenemos *pos
-    *eliminado = 1;
-    *costo += 0.5f; // costo por manejo de punteros (según tu convención)
+/* ----------- Baja ----------- */
+/* politica: 1 = menor de los mayores (max subarbol izq)
+             2 = mayor de los menores (min subarbol der)  */
+float ABB_baja(ABB *t, const Prestador *a, int *exito, int politica) {
+    float costo = 0.0f;
+    int   costoLoc = 0;
+    NodoABB *padre = NULL;
+    NodoABB *pos   = NULL;
 
-    NodoABB *nodo = *pos;      // nodo a eliminar
-    NodoABB *pad = *padre;     // padre del nodo (puede ser NULL si nodo es la raíz)
+    if (!t->raiz) { *exito = 0; return costo; }
 
-    /* Caso 1: sin hijos */
-    if (nodo->izq == NULL && nodo->der == NULL) {
-        if (pad == NULL) {
-            /* era la raíz y no tiene hijos */
-            free(nodo);
-            return NULL;
-        } else {
-            if (pad->izq == nodo) pad->izq = NULL;
-            else pad->der = NULL;
-            free(nodo);
-            return raiz;
-        }
+    if (!ABB_Localizar(t, a->DNI, &padre, &pos, &costoLoc)) {
+        *exito = 0;
+        return costo;
     }
 
-    /* Caso 2: un solo hijo */
-    if (nodo->izq == NULL || nodo->der == NULL) {
-        NodoABB *hijo = (nodo->izq != NULL) ? nodo->izq : nodo->der;
-
-        if (pad == NULL) {
-            /* el nodo a eliminar era la raíz -> el hijo pasa a ser la nueva raíz */
-            free(nodo);
-            return hijo;
-        } else {
-            if (pad->izq == nodo) pad->izq = hijo;
-            else pad->der = hijo;
-            free(nodo);
-            return raiz;
-        }
-    }
-
-    /* Caso 3: dos hijos -> buscar predecesor (máximo del subárbol izquierdo) */
-    NodoABB *pred_padre = nodo;
-    NodoABB *pred = nodo->izq;
-    while (pred->der != NULL) {
-        pred_padre = pred;
-        pred = pred->der;
-    }
-
-    /* Copiar datos del predecesor al nodo actual */
-    nodo->dato = pred->dato;
-
-    /* Eliminar el nodo predecesor (pred) que tiene a lo sumo hijo izquierdo */
-    if (pred_padre == nodo) {
-        /* el predecesor es el hijo izquierdo directo del nodo */
-        pred_padre->izq = pred->izq;
-    } else {
-        pred_padre->der = pred->izq;
-    }
-
-    free(pred);
-    (*costo) += 1.0;// por la copia de datos   //0.5f;
-    return raiz;
-}
-
-float ABB_baja(ABB *t, const Prestador *a, int *exito){//retornar float
-    float costo = 0;
-    int costoLocalizar=0;
-    if(!t->raiz){*exito = 0; return costo; }//La estructura esta vacia
-    NodoABB *padre;
-    NodoABB *pos;
-    if(ABB_Localizar(t, a->DNI, &padre, &pos, &costoLocalizar) == 0){*exito = 0; return costo;}//elemento no encontrado
-    int eliminado = 0;
+    /* Verificar toda la nupla (insensible a mayusculas) */
     if (strcasecmp(pos->dato.apellido_y_nombre, a->apellido_y_nombre) != 0 ||
-        strcasecmp(pos->dato.mail, a->mail) != 0 ||
-        strcasecmp(pos->dato.domicilio, a->domicilio) != 0 ||
-        strcasecmp(pos->dato.servicios, a->servicios) != 0||
-        strcasecmp(pos->dato.telefono, a->telefono) != 0)
+        strcasecmp(pos->dato.mail,              a->mail)              != 0 ||
+        strcasecmp(pos->dato.domicilio,         a->domicilio)         != 0 ||
+        strcasecmp(pos->dato.servicios,         a->servicios)         != 0 ||
+        strcasecmp(pos->dato.telefono,          a->telefono)          != 0)
     {
         *exito = 0;
         return costo;
-    }else{t->raiz = eliminar_nodo(t->raiz, a, &eliminado, &costo, &padre, &pos);}
+    }
+
+    costo += 0.5f;   /* 1 puntero modificado por la baja */
+
+    /* ----- Caso 1: hoja (sin hijos) ----- */
+    if (pos->izq == NULL && pos->der == NULL) {
+        if (padre == NULL) {
+            t->raiz = NULL;
+        } else if (padre->izq == pos) {
+            padre->izq = NULL;
+        } else {
+            padre->der = NULL;
+        }
+        free(pos);
+        *exito = 1;
+        return costo;
+    }
+
+    /* ----- Caso 2: un solo hijo ----- */
+    if (pos->izq == NULL || pos->der == NULL) {
+        NodoABB *hijo = (pos->izq != NULL) ? pos->izq : pos->der;
+        if (padre == NULL) {
+            t->raiz = hijo;
+        } else if (padre->izq == pos) {
+            padre->izq = hijo;
+        } else {
+            padre->der = hijo;
+        }
+        free(pos);
+        *exito = 1;
+        return costo;
+    }
+
+    /* ----- Caso 3: dos hijos ----- */
+    costo += 1.0f;   /* copia de datos */
+
+    if (politica == 1) {
+        /* Menor de los mayores = maximo del subarbol izquierdo (predecesor) */
+        NodoABB *pred_padre = pos;
+        NodoABB *pred       = pos->izq;
+        while (pred->der != NULL) {
+            pred_padre = pred;
+            pred       = pred->der;
+        }
+        pos->dato = pred->dato;
+        if (pred_padre == pos)
+            pred_padre->izq = pred->izq;
+        else
+            pred_padre->der = pred->izq;
+        free(pred);
+    } else {
+        /* Mayor de los menores = minimo del subarbol derecho (sucesor) */
+        NodoABB *suc_padre = pos;
+        NodoABB *suc       = pos->der;
+        while (suc->izq != NULL) {
+            suc_padre = suc;
+            suc       = suc->izq;
+        }
+        pos->dato = suc->dato;
+        if (suc_padre == pos)
+            suc_padre->der = suc->der;
+        else
+            suc_padre->izq = suc->der;
+        free(suc);
+    }
+
     *exito = 1;
     return costo;
 }
 
 /* ----------- Evocar (buscar) ----------- */
-/* Devuelve 1 si encontró y copia en out (si out != NULL), 0 si no está */
-int ABB_evocar(ABB *t, int codigo, Prestador *out, int *costoLocalizar){
-    int costoLocalizarInterno=0;
-    if (!t || !t->raiz) return 0; /* estructura vacía */
+/* Retorna 1 si encontro, 0 si no. costo = celdas consultadas. */
+int ABB_evocar(ABB *t, int codigo, Prestador *out, int *costo) {
+    int costoLoc = 0;
+    if (!t || !t->raiz) { *costo = 0; return 0; }
 
     NodoABB *padre = NULL;
-    NodoABB *pos = NULL;
+    NodoABB *pos   = NULL;
 
-    int resultado = ABB_Localizar(t, codigo, &padre, &pos, &costoLocalizarInterno);
+    int resultado = ABB_Localizar(t, codigo, &padre, &pos, &costoLoc);
+    *costo = costoLoc;
 
-    *costoLocalizar=costoLocalizarInterno;
-    if ( resultado == 0) {
-        return 0; /* no encontrado */
-    }
+    if (!resultado) return 0;
 
-    /* pos apunta al nodo encontrado */
     if (out) *out = pos->dato;
     return 1;
 }
 
-/* barrido in-orden; por cada nodo mostrar también codigo de hijos (si existen) */
+/* ----------- Mostrar (barrido in-orden) ----------- */
 static void inorden(NodoABB *n, int *contador) {
     if (!n) return;
-
     inorden(n->izq, contador);
 
     printf("------------------------------------------\n");
-    printf("DNI: %lld \n|Nombre: %s \n|Servicios: %s \n|Domicilio: %s\n|Mail: %s \n|telefono: %s \n",
-        n->dato.DNI,
-        n->dato.apellido_y_nombre,
-        n->dato.servicios,
-        n->dato.domicilio,
-        n->dato.mail,
-        n->dato.telefono
-    );
-
-    printf("   Hijo izq: %d ; Hijo der: %d\n",
-        n->izq ? n->izq->dato.DNI : 0,
-        n->der ? n->der->dato.DNI : 0
-    );
-
-    *contador += 1;
+    printf("DNI: %d\n"
+           "|Nombre:    %s\n"
+           "|Servicios: %s\n"
+           "|Domicilio: %s\n"
+           "|Mail:      %s\n"
+           "|Telefono:  %s\n",
+           n->dato.DNI,
+           n->dato.apellido_y_nombre,
+           n->dato.servicios,
+           n->dato.domicilio,
+           n->dato.mail,
+           n->dato.telefono);
+    printf("   Hijo izq: %d | Hijo der: %d\n",
+           n->izq ? n->izq->dato.DNI : 0,
+           n->der ? n->der->dato.DNI : 0);
+    (*contador)++;
 
     inorden(n->der, contador);
 }
-/* ----------- Mostrar Todo EL Arbol----------- */
+
 void ABB_mostrar(const ABB *t) {
     printf("---- ABB ----\n");
-    int contador=0;
+    int contador = 0;
     inorden(t->raiz, &contador);
-    printf("\n Cantidad ABB: %d\n",  contador);
+    printf("\nCantidad de nodos: %d\n", contador);
 }
 
-/* ----------- Liberar Espacio----------- */
+/* ----------- Liberar ----------- */
 static void liberar_nodo(NodoABB *n) {
-    if(!n) return;
+    if (!n) return;
     liberar_nodo(n->izq);
     liberar_nodo(n->der);
     free(n);
@@ -243,5 +249,4 @@ void ABB_Liberar_Estructura(ABB *t) {
     t->raiz = NULL;
 }
 
-
-#endif
+#endif // ABB_H
